@@ -1,0 +1,208 @@
+# Description
+The code is organized into three parts. Script names begin with 0, 1, or 2 to indicate the corresponding stage of the workflow, while a second digit specifies the order in which the scripts should be executed.
+
+- 0: Workflow to create the graph of Gene Ontology Biological Process and filter its genomic annotation. Finally, a list of the simplified gene-wise annotations of GO-BP is generated. This list will be used to calculate the gene-level semantic similarities in the next two parts of the analysis.
+
+- 1: Analysis only for the context-essential and proliferation suppressor genes of specific cancer driver genes. These scripts are used to create the corresponding semantic networks and run the Louvain community detection algorithm to identify semantic clusters. An optimization process is performed to find the optimal semantic similarity metric and number of clusters for each cancer driver gene in both context-essential and proliferation suppressor gene networks. Finally, enrichment analysis is performed to identify tissue-enriched clusters.
+
+- 2: Analysis of combined semantic networks. These scripts are used to build semantic networks, aggregating selected context-essential and/or proliferation suppressor gene networks from the previous analysis. The workflow contains almost the same steps: Louvain-based clustering and enrichment analysis but not the optimization process.
+
+
+# Requirements - R
+### The project has been implemented using R 4.4.1.
+
+- simona # 1.4.0
+- igraph # 2.3.2
+- tidyr # 1.3.2
+
+
+# Requirements - Python
+
+### The project has been implemented in Python >=3.8
+
+- pandas # 2.1.4
+- numpy # 1.26.4
+- igraph # 0.11.4
+- json # 2.0.9
+- scipy # 1.11.4
+- statsmodels # 0.14.1
+- scikit-learn # 1.4.1
+- matplotlib # 3.11.0
+- networkx # 3.6.1
+
+Use a python package manager of your choice (e.g. conda, uv, etc.).
+
+# Make publication figures
+
+All plotting scripts must be run from the `network_analysis_v2/` root directory.
+They read network tables and matrices from the collaborator-provided directories
+(`increased/`, `decreased/`, `combined_networks/`, `selected_mapk_cdgs/`,
+`data/`). Gene-level Fisher enrichment tables are written to `results/` by
+`src/18.enrichment_analysis_for_tissue_specificity.py`,
+`src/26A.enrichment_of_louvain_communities.py`, and
+`src/26B.enrichment_of_louvain_communities.py`. Plotting scripts write all
+outputs (plots, source data CSVs, enrichment tables) into `results/`.
+
+### Scripts and their figures
+
+1. **`src/make_publication_plots.py`** — Tissue-specificity barplots and volcano plots
+   - Reads gene-level Fisher's exact test results for tissue enrichment of
+     Louvain communities (context-essential and proliferation-suppressor
+     networks) from
+     `results/{increased,decreased}/louvain_clustering/enrichments/fisher_exact_results_GIC.tsv`.
+   - A community–tissue test is suggestive when its raw Fisher p-value is in
+     the lowest 10th percentile of that dataset, the odds ratio is at least 2,
+     and at least 4 genes intersect the tissue set and the community. This
+     matches the filter in `src/18.enrichment_analysis_for_tissue_specificity.py`.
+   - Produces, per dataset, a stacked barplot of communities with suggestive
+     tissue specificity per cancer driver gene, and a volcano plot of
+     −log10(Fisher p-value) against log2(odds ratio).
+   - Output: `results/{increased,decreased}/plots/n_communities_with_suggestive_tissue_specificity.{pdf,png,_data.csv}`
+   - Output: `results/{increased,decreased}/plots/tissue_specificity_volcano.{pdf,png,_data.csv}`
+
+2. **`src/plot_stk11_cervix_community.py`** — STK11–Cervix community network
+   - Extracts community 1 from the STK11 context-essential network, builds a gene-gene network from the GIC similarity matrix, and colors nodes by electron-transport-chain complex membership (InterPro families + HGNC prefix fallback).
+   - Also runs InterPro family and GO Biological Process enrichment analyses.
+   - Output: `results/increased/plots/STK11_Cervix_community_network.{pdf,png}`
+   - Output: `results/increased/louvain_clustering/enrichments/STK11_Cervix_community_*_enrichment*.tsv`
+
+3. **`src/plot_mapkdriver_networks.py`** — MAPK-driver combined network figures
+   - Reads the combined MAPK-driver network node table from
+     `selected_mapk_cdgs/louvain_clustering/enrichments_for_cdgs/` and the
+     gene-level cancer-driver Fisher results from
+     `results/selected_mapk_cdgs/louvain_clustering/enrichments_for_cdgs/fisher_exact_results_GIC.tsv`.
+   - Produces three figures:
+     (a) Bar charts of cancer-driver counts per gene and per community.
+     (b) Heatmap of community × cancer-driver enrichment (−log10 Fisher p-value).
+     (c) GO BP term-similarity network colored by community.
+   - Also runs per-community GO BP enrichment (Fisher's exact test) and saves
+     significant and full result tables.
+   - Output: `results/selected_mapk_cdgs/plots/gene_and_community_cdg_counts.{pdf,png}`
+   - Output: `results/selected_mapk_cdgs/plots/community_cdg_enrichment_heatmap.{pdf,png}`
+   - Output: `results/selected_mapk_cdgs/plots/community_go_bp_term_network.{pdf,png}`
+   - The output directory can be changed: `--output_dir results/selected_mapk_cdgs/plots/`
+
+4. **`src/analyze_combined_network_mixing.py`** — Community mixing analysis
+   - For each cancer driver gene's combined (increased + decreased) Louvain
+     network, quantifies whether communities are dominated by one essentiality
+     type or mixed, using a purity threshold.
+   - Runs a permutation test (1,000 permutations) to assess whether the
+     observed community purity exceeds random expectation.
+   - Produces two figures:
+     (a) Gene-weighted community composition barplot (continuous colormap).
+     (b) Observed purity vs. permutation-expected purity with 95% CI.
+   - Output: `results/combined_networks/plots/community_mixing_percent_stacked.{pdf,png}`
+   - Output: `results/combined_networks/plots/community_mixing_purity_vs_permutation.{pdf,png}`
+   - Output: `results/combined_networks/louvain_clustering/enrichments_for_types/{community,cdg}_mixing_summary.tsv`
+
+### Run all plots at once
+
+Run these from the `network_analysis_v2/` root with the `plmcecs` conda environment.
+The tissue-specificity figures were regenerated with:
+
+```bash
+conda run -n plmcecs python src/make_publication_plots.py
+```
+
+The same environment runs the other figure scripts:
+
+```bash
+cd /path/to/network_analysis_v2
+conda run -n plmcecs python src/make_publication_plots.py
+conda run -n plmcecs python src/plot_stk11_cervix_community.py
+conda run -n plmcecs python src/plot_mapkdriver_networks.py
+conda run -n plmcecs python src/analyze_combined_network_mixing.py
+```
+
+# GO Biological Process enrichment (MSigDB)
+
+These scripts test Louvain communities for enrichment in MSigDB C5 GO Biological
+Process gene sets (`data/community_enrichment/c5.go.bp.v2025.1.Hs.symbols.gmt.txt`,
+human gene symbols, v2025.1). Each gene set is restricted to the background
+genes in `data/results/gene_annotation_core_never_context.csv`. Tests are
+one-sided Fisher's exact tests. Benjamini-Hochberg correction is applied to
+the tests in that call, and an association is kept when its adjusted p-value
+is below 0.1.
+
+Run them from the `network_analysis_v2/` root with the `plmcecs` conda
+environment.
+
+### Scripts and their outputs
+
+1. **`src/enrichment_GOBP_cancerdrivers.py`** — GO BP enrichment for each increased-setting cancer-driver network
+   - Reads one Louvain node table per cancer driver gene from
+     `increased/louvain_clustering/enrichments/network_data_frames_GIC/`.
+   - Tests every community in a network in one call, so Benjamini-Hochberg
+     correction is applied once per cancer driver gene.
+   - Writes only the associations below the adjusted p-value threshold.
+   - Output: `results/increased/louvain_clustering/enrichment_gobp/{cancer_driver}.tsv`
+   - The input and output directories can be changed:
+     `--input_dir increased/louvain_clustering/enrichments/network_data_frames_GIC`
+     `--output_dir results/increased/louvain_clustering/enrichment_gobp`
+
+2. **`src/plot_stk11_cervix_community.py`** — GO BP enrichment for the STK11–Cervix community
+   - The network figure is described under "Make publication figures". The
+     same run tests community 1 of the STK11 context-essential network
+     against the MSigDB GO BP sets.
+   - Output: `results/increased/louvain_clustering/enrichments/STK11_Cervix_community_go_bp_enrichment.tsv`
+   - Output: `results/increased/louvain_clustering/enrichments/STK11_Cervix_community_go_bp_enrichment_full.tsv`
+
+3. **`src/plot_mapkdriver_networks.py`** — GO BP enrichment for the combined MAPK-driver communities
+   - The figures are described under "Make publication figures". The same run
+     tests each community of the combined MAPK-driver network against the
+     MSigDB GO BP sets and uses the significant terms for the term-similarity
+     network.
+   - Output: `results/selected_mapk_cdgs/louvain_clustering/enrichments_for_cdgs/selected_cdgs_C{community}_go_bp_enrichment.tsv`
+   - Output: `results/selected_mapk_cdgs/louvain_clustering/enrichments_for_cdgs/selected_cdgs_C{community}_go_bp_enrichment_full.tsv`
+
+### Run the enrichment scripts
+
+```bash
+cd /path/to/network_analysis_v2
+conda run -n plmcecs python src/enrichment_GOBP_cancerdrivers.py
+conda run -n plmcecs python src/plot_stk11_cervix_community.py
+conda run -n plmcecs python src/plot_mapkdriver_networks.py
+```
+
+# Gene-level community enrichment
+
+These scripts test Louvain communities for over-representation of tissue,
+cancer-driver, or essentiality-type labels. Each test is a one-sided
+gene-level Fisher's exact test:
+
+- `network_size_(M)`: number of genes in the network
+- `tissue_genes_(n)`: number of genes with the label under test
+- `community_genes_(N)`: number of genes in the community
+- `intersection_(x)`: number of community genes with the label
+
+A gene with several labels is counted once in each matching test. The
+background is the set of genes in that network. Benjamini-Hochberg correction
+is applied within each cancer-driver network, or once for the combined MAPK
+network. A hit is kept when its raw p-value is below the 10th percentile of
+that result table, the odds ratio is at least 2, and at least 4 genes
+intersect the label and the community.
+
+Run them from the `network_analysis_v2/` root with the `plmcecs` conda
+environment.
+
+```bash
+conda run -n plmcecs python src/18.enrichment_analysis_for_tissue_specificity.py --dataset increased
+conda run -n plmcecs python src/18.enrichment_analysis_for_tissue_specificity.py --dataset decreased
+conda run -n plmcecs python src/26A.enrichment_of_louvain_communities.py --criterion tissue
+conda run -n plmcecs python src/26A.enrichment_of_louvain_communities.py --criterion type
+conda run -n plmcecs python src/26B.enrichment_of_louvain_communities.py --criterion tissue
+conda run -n plmcecs python src/26B.enrichment_of_louvain_communities.py --criterion cdg
+```
+
+Outputs:
+
+- `results/increased/louvain_clustering/enrichments/fisher_exact_results_GIC.tsv`
+- `results/decreased/louvain_clustering/enrichments/fisher_exact_results_GIC.tsv`
+- `results/combined_networks/louvain_clustering/enrichments_for_tissues/fisher_exact_results_GIC.tsv`
+- `results/combined_networks/louvain_clustering/enrichments_for_types/fisher_exact_results_GIC.tsv`
+- `results/selected_mapk_cdgs/louvain_clustering/enrichments_for_tissues/fisher_exact_results_GIC.tsv`
+- `results/selected_mapk_cdgs/louvain_clustering/enrichments_for_cdgs/fisher_exact_results_GIC.tsv`
+
+Each of those directories also contains
+`significant_fisher_exact_results_GIC.tsv` and
+`network_data_frames_GIC/`.
